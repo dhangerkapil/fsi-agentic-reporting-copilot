@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+tests/
+sample_data/
+architecture/
+examples/
+docs/
+tools/
+.git/
+qa_render/
+*.md

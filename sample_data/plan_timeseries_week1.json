@@ -1,0 +1,68 @@
+[
+  {
+    "planName": "TestPlan",
+    "vars": [
+      {
+        "display_name": "Cash Return",
+        "variable_name": "cash_return",
+        "metric_id": "1",
+        "values": [
+          { "index": "2026-01-01", "value": "1010.50" },
+          { "index": "2026-01-02", "value": "1025.75" },
+          { "index": "2026-01-03", "value": "998.20" },
+          { "index": "2026-01-04", "value": "1040.00" },
+          { "index": "2026-01-05", "value": "1055.30" },
+          { "index": "2026-01-06", "value": "1033.10" },
+          { "index": "2026-01-07", "value": "1062.45" }
+        ]
+      },
+      {
+        "display_name": "Funded Ratio",
+        "variable_name": "funded_ratio",
+        "metric_id": "2",
+        "values": [
+          { "index": "2026-01-01", "value": 0.921 },
+          { "index": "2026-01-02", "value": 0.924 },
+          { "index": "2026-01-03", "value": 0.919 },
+          { "index": "2026-01-04", "value": 0.928 },
+          { "index": "2026-01-05", "value": 0.931 },
+          { "index": "2026-01-06", "value": 0.927 },
+          { "index": "2026-01-07", "value": 0.934 }
+        ]
+      },
+      {
+        "display_name": "Employee Contribution %",
+        "variable_name": "ee_contrib",
+        "metric_id": "3",
+        "values": [
+          { "index": "2026-01-01", "value": "6.0" },
+          { "index": "2026-01-02", "value": "6.0" },
+          { "index": "2026-01-03", "value": "6.5" },
+          { "index": "2026-01-04", "value": "6.5" },
+          { "index": "2026-01-05", "value": "7.0" },
+          { "index": "2026-01-06", "value": "7.0" },
+          { "index": "2026-01-07", "value": "7.5" }
+        ]
+      }
+    ]
+  },
+  {
+    "planName": "GrowthPlan",
+    "vars": [
+      {
+        "display_name": "Cash Return",
+        "variable_name": "cash_return",
+        "metric_id": "1",
+        "values": [
+          { "index": "2026-01-01", "value": "2050.00" },
+          { "index": "2026-01-02", "value": "2075.40" },
+          { "index": "2026-01-03", "value": "2120.10" },
+          { "index": "2026-01-04", "value": "2098.65" },
+          { "index": "2026-01-05", "value": "2150.90" },
+          { "index": "2026-01-06", "value": "2185.25" },
+          { "index": "2026-01-07", "value": "2210.00" }
+        ]
+      }
+    ]
+  }
+]

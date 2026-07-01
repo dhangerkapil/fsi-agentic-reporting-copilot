@@ -1,0 +1,17 @@
+# Foundry Agent Service SDK — persistent agents (GPT-5.4) + auth.
+# AgentsClient is constructed directly from the project endpoint.
+azure-ai-agents==1.1.0
+azure-identity
+
+# Hosted-agent server (Invocations protocol).
+# Provides azure.ai.agentserver.invocations.InvocationAgentServerHost — used by src/host.py.
+azure-ai-agentserver-invocations==1.0.0b5
+starlette
+
+# Blob storage for input/output JSON files — used ONLY by the ExecuterAgent.
+azure-storage-blob
+
+# Config + validation
+pydantic
+pydantic-settings
+python-dotenv

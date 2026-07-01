@@ -1,0 +1,1209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Data-Transformation Workflow Agent Tester</title>
+    <!-- Highcharts is loaded at runtime from the first reachable CDN (some
+         networks block code.highcharts.com). If none load, the raw config is
+         still shown and a note explains the chart couldn't render. -->
+    <script>
+        window.HIGHCHARTS_CDNS = [
+            "https://cdn.jsdelivr.net/npm/highcharts@11/highcharts.js",
+            "https://cdnjs.cloudflare.com/ajax/libs/highcharts/11.4.8/highcharts.js",
+            "https://code.highcharts.com/highcharts.js"
+        ];
+        window.highchartsReady = new Promise(function (resolve) {
+            var i = 0;
+            function tryNext() {
+                if (typeof Highcharts !== "undefined") { resolve(true); return; }
+                if (i >= window.HIGHCHARTS_CDNS.length) { resolve(false); return; }
+                var s = document.createElement("script");
+                s.src = window.HIGHCHARTS_CDNS[i++];
+                s.onload = function () { resolve(true); };
+                s.onerror = tryNext;
+                document.head.appendChild(s);
+            }
+            tryNext();
+        });
+    </script>
+
+    <style>
+        :root {
+            --bg: #0d1117;
+            --surface: #161b22;
+            --border: #30363d;
+            --text: #e6edf3;
+            --text-muted: #8b949e;
+            --accent: #58a6ff;
+            --success: #3fb950;
+            --warning: #d29922;
+            --error: #f85149;
+            --purple: #bc8cff;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        header {
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            padding: 16px 24px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+        header h1 { font-size: 18px; font-weight: 600; }
+        header .badge {
+            background: var(--accent);
+            color: var(--bg);
+            font-size: 11px;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-weight: 600;
+        }
+        header .badge.model {
+            background: var(--purple);
+            color: white;
+        }
+        header .badge.dev-backend {
+            background: var(--success);
+            color: var(--bg);
+            display: none;
+        }
+        body.backend-mode header .badge.dev-backend { display: inline-block; }
+        body.backend-mode .token-auth,
+        body.backend-mode .storage-token-helper { display: none; }
+
+        .container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0;
+            flex: 1;
+            overflow: hidden;
+        }
+        .panel { display: flex; flex-direction: column; overflow: hidden; }
+        .panel:first-child { border-right: 1px solid var(--border); }
+        .panel-header {
+            background: var(--surface);
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border);
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .panel-body { flex: 1; overflow-y: auto; padding: 16px; }
+
+        .auth-section {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 12px 16px;
+            margin-bottom: 16px;
+        }
+        .auth-section label {
+            font-size: 12px;
+            color: var(--text-muted);
+            display: block;
+            margin-bottom: 6px;
+            font-weight: 600;
+        }
+        .auth-row { display: flex; gap: 8px; }
+        .auth-row input, .endpoint-input {
+            flex: 1;
+            width: 100%;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            color: var(--text);
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-family: 'Cascadia Code', 'Fira Code', monospace;
+        }
+        .auth-row button {
+            padding: 8px 16px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            border: none;
+        }
+        .btn-fetch-token { background: var(--purple); color: white; }
+        .hint { font-size: 11px; color: var(--text-muted); margin-top: 6px; }
+        .hint code {
+            background: var(--bg);
+            padding: 1px 5px;
+            border-radius: 4px;
+            border: 1px solid var(--border);
+            font-size: 11px;
+        }
+
+        textarea, .prompt-input {
+            width: 100%;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            color: var(--text);
+            padding: 10px 12px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-family: 'Cascadia Code', 'Fira Code', monospace;
+            resize: vertical;
+        }
+        .prompt-input { min-height: 60px; }
+        #payloadEditor { min-height: 180px; margin-top: 4px; }
+        #schemaEditor { min-height: 70px; }
+
+        /* File rows */
+        .file-row {
+            display: grid;
+            grid-template-columns: 1fr 1.3fr auto;
+            gap: 8px;
+            margin-bottom: 8px;
+            align-items: center;
+        }
+        .file-row input {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            color: var(--text);
+            padding: 7px 10px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-family: 'Cascadia Code', 'Fira Code', monospace;
+        }
+        .btn-remove {
+            background: transparent;
+            border: 1px solid var(--error);
+            color: var(--error);
+            border-radius: 6px;
+            cursor: pointer;
+            padding: 6px 10px;
+            font-size: 12px;
+        }
+        .btn-add {
+            background: transparent;
+            border: 1px dashed var(--border);
+            color: var(--text-muted);
+            border-radius: 6px;
+            cursor: pointer;
+            padding: 6px 12px;
+            font-size: 12px;
+            margin-top: 4px;
+        }
+        .storage-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .storage-grid .full { grid-column: 1 / -1; }
+        .derived-url { color: var(--accent); }
+        .upload-zone {
+            background: var(--bg);
+            border: 1px dashed var(--border);
+            border-radius: 8px;
+            color: var(--text-muted);
+            cursor: pointer;
+            margin-top: 8px;
+            padding: 18px;
+            text-align: center;
+            transition: border-color 120ms, color 120ms, background 120ms;
+        }
+        .upload-zone.dragover {
+            background: rgba(88,166,255,0.08);
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+        .upload-zone strong { color: var(--text); display: block; font-size: 13px; margin-bottom: 4px; }
+        .upload-status-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+        .upload-status {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-left-width: 3px;
+            border-radius: 6px;
+            color: var(--text-muted);
+            font-size: 12px;
+            padding: 8px 10px;
+            word-break: break-word;
+        }
+        .upload-status.uploading { border-left-color: var(--warning); }
+        .upload-status.uploaded { border-left-color: var(--success); color: var(--success); }
+        .upload-status.failed { border-left-color: var(--error); color: var(--error); }
+        @media (max-width: 700px) { .storage-grid { grid-template-columns: 1fr; } .storage-grid .full { grid-column: auto; } }
+
+        .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+        .preset-btn {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            color: var(--text);
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            cursor: pointer;
+        }
+        .preset-btn.active { border-color: var(--accent); color: var(--accent); }
+
+        .actions { display: flex; gap: 8px; margin-top: 12px; }
+        .btn-invoke {
+            background: var(--success);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            flex: 1;
+        }
+        .btn-invoke:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-stop {
+            background: var(--error);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .btn-clear {
+            background: transparent;
+            border: 1px solid var(--border);
+            color: var(--text-muted);
+            padding: 10px 16px;
+            border-radius: 6px;
+            font-size: 13px;
+            cursor: pointer;
+        }
+        details { margin-bottom: 16px; }
+        details summary {
+            cursor: pointer;
+            font-size: 12px;
+            color: var(--text-muted);
+            font-weight: 600;
+            padding: 4px 0;
+        }
+
+        /* Right panel tabs */
+        .tab-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            padding: 4px 10px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            border-radius: 6px;
+            text-transform: none;
+            letter-spacing: 0;
+        }
+        .tab-btn.active { color: var(--accent); background: var(--bg); }
+
+        .event-log { display: flex; flex-direction: column; gap: 10px; }
+        .event {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-left-width: 3px;
+            border-radius: 6px;
+            padding: 10px 12px;
+            font-size: 12px;
+        }
+        .event-status { border-left-color: var(--accent); }
+        .event-progress { border-left-color: var(--warning); }
+        .event-done { border-left-color: var(--success); }
+        .event-error { border-left-color: var(--error); }
+        .event-raw, .event-text, .event-unknown { border-left-color: var(--text-muted); }
+        .event-type {
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--text-muted);
+            margin-bottom: 6px;
+            font-weight: 700;
+        }
+        .event pre {
+            margin: 0;
+            white-space: pre-wrap;
+            word-break: break-word;
+            font-family: 'Cascadia Code', 'Fira Code', monospace;
+            font-size: 11px;
+            line-height: 1.5;
+        }
+
+        .progress-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 14px;
+        }
+        .progress-title {
+            color: var(--text-muted);
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+        }
+        .progress-tracker {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 8px;
+        }
+        .progress-step {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            min-height: 92px;
+            padding: 10px;
+        }
+        .progress-step.running { border-color: var(--warning); box-shadow: 0 0 0 1px rgba(210,153,34,0.25); }
+        .progress-step.done { border-color: var(--success); box-shadow: 0 0 0 1px rgba(63,185,80,0.2); }
+        .progress-step-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+        .progress-icon {
+            align-items: center;
+            border: 1px solid var(--border);
+            border-radius: 50%;
+            color: var(--text-muted);
+            display: inline-flex;
+            flex: 0 0 auto;
+            font-size: 11px;
+            height: 20px;
+            justify-content: center;
+            width: 20px;
+        }
+        .progress-step.running .progress-icon {
+            border-color: var(--warning);
+            border-top-color: transparent;
+            animation: spin 0.8s linear infinite;
+        }
+        .progress-step.done .progress-icon {
+            background: var(--success);
+            border-color: var(--success);
+            color: var(--bg);
+            animation: none;
+        }
+        .progress-label { color: var(--text); font-size: 12px; font-weight: 700; }
+        .progress-state { color: var(--text-muted); font-size: 10px; text-transform: uppercase; }
+        .progress-detail { color: var(--text-muted); font-size: 11px; line-height: 1.35; margin-top: 6px; word-break: break-word; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        @media (max-width: 1100px) {
+            .progress-tracker { grid-template-columns: 1fr; }
+            .progress-step { min-height: auto; }
+        }
+
+        /* Result card */
+        .result-card { font-size: 13px; }
+        .result-row { display: flex; gap: 8px; margin-bottom: 8px; align-items: baseline; }
+        .result-label { color: var(--text-muted); min-width: 110px; font-size: 12px; }
+        .pill {
+            display: inline-block;
+            padding: 2px 10px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 700;
+        }
+        .pill-success { background: rgba(63,185,80,0.15); color: var(--success); border: 1px solid var(--success); }
+        .pill-fail { background: rgba(248,81,73,0.15); color: var(--error); border: 1px solid var(--error); }
+        .blob-chip {
+            font-family: 'Cascadia Code', 'Fira Code', monospace;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 3px 8px;
+            font-size: 12px;
+            color: var(--accent);
+        }
+        .commentary {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 12px;
+            white-space: pre-wrap;
+            line-height: 1.55;
+            margin-top: 4px;
+        }
+        .clarify-list { margin: 6px 0 0 18px; }
+        .clarify-list li { margin-bottom: 4px; }
+
+        .stats-bar {
+            background: var(--surface);
+            border-top: 1px solid var(--border);
+            padding: 8px 24px;
+            display: flex;
+            gap: 24px;
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+        .stat-item strong { color: var(--text); }
+        .stat-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+        .stat-dot.idle { background: var(--text-muted); }
+        .stat-dot.connected { background: var(--success); animation: pulse 1.2s infinite; }
+        .stat-dot.disconnected { background: var(--error); }
+        @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Data-Transformation Workflow Agent</h1>
+        <span class="badge">SSE Tester</span>
+        <span class="badge model">gpt-5.4</span>
+        <span class="badge dev-backend" id="devBackendBadge">Dev backend: using az login identity (no tokens needed)</span>
+    </header>
+
+    <div class="container">
+        <!-- Left Panel: Request -->
+        <div class="panel">
+            <div class="panel-header"><span>Request</span></div>
+            <div class="panel-body">
+                <!-- Auth -->
+                <div class="auth-section token-auth" id="tokenAuthSection">
+                    <label>Agent Bearer Token (audience: https://ai.azure.com)</label>
+                    <div class="auth-row">
+                        <input type="password" id="tokenInput" placeholder="Paste agent token here...">
+                        <button class="btn-fetch-token" onclick="toggleTokenVisibility('tokenInput')" title="Show/hide">&#128065;</button>
+                    </div>
+                    <div class="hint">
+                        Agent token command: <code>az account get-access-token --resource "https://ai.azure.com" --query accessToken -o tsv</code>
+                    </div>
+                </div>
+
+                <!-- Endpoint -->
+                <div class="auth-section">
+                    <label>Agent Endpoint</label>
+                    <input type="text" class="endpoint-input" id="endpointInput"
+                        value="https://<FOUNDRY_RESOURCE>.services.ai.azure.com/api/projects/<PROJECT_NAME>/agents/data-workflow-agents/endpoint/protocols/invocations?api-version=v1">
+                    <div class="hint">Hosted invocations path &mdash; ends with <code>/endpoint/protocols/invocations?api-version=v1</code></div>
+                </div>
+
+                <!-- Storage upload config -->
+                <div class="auth-section">
+                    <label>Storage upload config</label>
+                    <div class="storage-grid">
+                        <div>
+                            <label for="storageAccountInput">Storage account name</label>
+                            <input type="text" class="endpoint-input" id="storageAccountInput" value="<STORAGE_ACCOUNT>" oninput="updateStorageBaseUrl()">
+                        </div>
+                        <div>
+                            <label for="inputContainerInput">Input container</label>
+                            <input type="text" class="endpoint-input" id="inputContainerInput" value="workflow-input">
+                        </div>
+                        <div class="full">
+                            <label>Derived blob base URL</label>
+                            <input type="text" class="endpoint-input derived-url" id="storageBaseUrl" value="https://<STORAGE_ACCOUNT>.blob.core.windows.net" readonly>
+                        </div>
+                    </div>
+                    <div class="hint">Configure where browser uploads land. The PUT target is <code>https://&lt;account&gt;.blob.core.windows.net/&lt;container&gt;/&lt;filename&gt;</code>.</div>
+
+                    <div class="storage-token-helper" id="storageTokenHelper">
+                        <label style="margin-top:12px;">Storage access token (audience: https://storage.azure.com)</label>
+                        <div class="auth-row">
+                            <input type="password" id="storageTokenInput" placeholder="Paste storage token here...">
+                            <button class="btn-fetch-token" onclick="toggleTokenVisibility('storageTokenInput')" title="Show/hide">&#128065;</button>
+                        </div>
+                        <div class="hint">
+                            Storage token command: <code>az account get-access-token --resource "https://storage.azure.com" --query accessToken -o tsv</code><br>
+                            This is separate from the agent Bearer token because storage uses the <code>https://storage.azure.com</code> audience while the agent uses <code>https://ai.azure.com</code>.
+                        </div>
+                    </div>
+
+                    <div class="upload-zone" id="uploadZone" tabindex="0" role="button" aria-label="Upload JSON files to blob storage">
+                        <strong>Drag/drop JSON files here</strong>
+                        or click to pick files and upload directly to the input container
+                    </div>
+                    <input type="file" id="filePicker" accept=".json,application/json" multiple style="display:none;">
+                    <div class="upload-status-list" id="uploadStatusList"></div>
+                    <div class="hint">Successful uploads are automatically added to <code>available_files</code> below. If upload is blocked, the storage account needs CORS for this origin — see README.</div>
+                </div>
+
+                <!-- Presets + structured request -->
+                <div class="auth-section">
+                    <label>Presets</label>
+                    <div class="presets">
+                        <button class="preset-btn active" onclick="loadPreset('cashReturn', this)">Cash Return chart</button>
+                        <button class="preset-btn" onclick="loadPreset('multiWeek', this)">Multi-week (merge)</button>
+                        <button class="preset-btn" onclick="loadPreset('growthPlan', this)">GrowthPlan chart</button>
+                        <button class="preset-btn" onclick="loadPreset('fundedRatio', this)">Funded Ratio chart</button>
+                        <button class="preset-btn" onclick="loadPreset('clarify', this)">Clarification test</button>
+                        <button class="preset-btn" onclick="loadPreset('noDataRange', this)">No data in range</button>
+                    </div>
+
+                    <label>Prompt</label>
+                    <textarea class="prompt-input" id="promptInput" spellcheck="false" oninput="buildPayload()">Plot the daily Cash Return for TestPlan from Jan 1 to Jan 7, 2026 as a line chart for the executive report.</textarea>
+
+                    <label style="margin-top:12px;">Available files (blobs in the input container)</label>
+                    <div id="filesList"></div>
+                    <button class="btn-add" onclick="addFileRow()">+ Add file</button>
+                    <div class="hint" style="margin-top:8px;">
+                        Files are read from blob storage by name. Upload above to auto-fill rows, or manually reference pre-existing blobs here.
+                    </div>
+                </div>
+
+                <!-- Optional output schema -->
+                <details>
+                    <summary>&#9656; Optional: output_schema (JSON)</summary>
+                    <textarea id="schemaEditor" spellcheck="false" oninput="buildPayload()" placeholder='e.g. a Highcharts config shape'></textarea>
+                    <div class="hint">Leave empty to let the TransformerAgent infer the shape.</div>
+                </details>
+
+                <!-- Payload -->
+                <div class="auth-section">
+                    <label style="display:flex; justify-content:space-between; align-items:center;">
+                        <span>Request payload (what gets POSTed)</span>
+                        <button class="preset-btn" onclick="buildPayload()" style="border-color:var(--success); color:var(--success);">&#8635; Rebuild from fields</button>
+                    </label>
+                    <textarea id="payloadEditor" spellcheck="false"></textarea>
+                </div>
+
+                <!-- Actions -->
+                <div class="actions">
+                    <button class="btn-invoke" id="btnInvoke" onclick="invokeAgent()">&#9654; Invoke Agent</button>
+                    <button class="btn-stop" id="btnStop" onclick="stopStream()" style="display:none">&#9632; Stop</button>
+                    <button class="btn-clear" onclick="clearOutput()">Clear Output</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Panel: Response -->
+        <div class="panel">
+            <div class="panel-header">
+                <span>
+                    <button class="tab-btn active" id="tabEvents" onclick="switchTab('events')">SSE Events</button>
+                    <button class="tab-btn" id="tabOutput" onclick="switchTab('output')">Final Result</button>
+                </span>
+                <span id="streamStatus"><span class="stat-dot idle"></span> Idle</span>
+            </div>
+            <div class="panel-body">
+                <!-- SSE Events tab -->
+                <div id="panelEvents">
+                    <div class="progress-card">
+                        <div class="progress-title">Pipeline progress</div>
+                        <div class="progress-tracker" id="progressTracker"></div>
+                    </div>
+                    <div class="event-log" id="eventLog">
+                        <div style="color: var(--text-muted); text-align: center; padding: 40px;">
+                            Send a request to see SSE events here
+                        </div>
+                    </div>
+                </div>
+                <!-- Final Result tab -->
+                <div id="panelOutput" style="display:none;">
+                    <div style="display:flex; gap:8px; margin-bottom:12px;">
+                        <button class="preset-btn" onclick="copyFinalOutput()" style="border-color:var(--accent); color:var(--accent);">&#128203; Copy JSON</button>
+                        <button class="preset-btn" onclick="downloadFinalOutput()">&#128190; Download</button>
+                        <span id="outputMeta" style="font-size:11px; color:var(--text-muted); align-self:center;"></span>
+                    </div>
+                    <div id="resultCard" class="result-card">
+                        <div style="color: var(--text-muted); padding: 20px 0;">Waiting for agent response...</div>
+                    </div>
+                    <div id="chartContainer" style="display:none; margin-top:14px; background:#fff; border:1px solid var(--border); border-radius:8px; padding:10px;">
+                        <div style="font-size:11px; color:var(--text-muted); margin-bottom:6px;">Rendered preview (Highcharts) of the generated chart configuration:</div>
+                        <div id="chartTarget" style="height:300px;"></div>
+                    </div>
+                    <details style="margin-top:14px;">
+                        <summary>&#9656; Raw JSON</summary>
+                        <pre id="finalOutputJson" style="background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:12px; font-family:'Cascadia Code','Fira Code',monospace; font-size:11px; line-height:1.5; overflow:auto; max-height:calc(100vh - 320px); white-space:pre-wrap; word-break:break-word; color:var(--text);">&mdash;</pre>
+                    </details>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Stats bar -->
+    <div class="stats-bar">
+        <div class="stat-item"><span class="stat-dot idle" id="statusDot"></span> <span id="statusText">Ready</span></div>
+        <div class="stat-item">Events: <strong id="eventCount">0</strong></div>
+        <div class="stat-item">Elapsed: <strong id="elapsed">&mdash;</strong></div>
+        <div class="stat-item">Bytes: <strong id="bytesReceived">0</strong></div>
+    </div>
+
+    <script>
+        // --- Presets ---------------------------------------------------------
+        const SAMPLE_FILES = [
+            { blob_name: "plan_timeseries_week1.json", description: "Plans (TestPlan, GrowthPlan) with daily cash_return and funded_ratio time-series, week 1 (Jan 1-7)" },
+            { blob_name: "plan_timeseries_week2.json", description: "TestPlan cash_return time-series, week 2 (Jan 8-14)" }
+        ];
+        const PRESETS = {
+            cashReturn: {
+                prompt: "Plot the daily Cash Return for TestPlan from Jan 1 to Jan 7, 2026 as a line chart for the executive report.",
+                files: SAMPLE_FILES
+            },
+            multiWeek: {
+                prompt: "Plot the daily Cash Return for TestPlan from Jan 1 to Jan 14, 2026 as a line chart for the executive report.",
+                files: SAMPLE_FILES
+            },
+            growthPlan: {
+                prompt: "Chart the Cash Return for GrowthPlan over Jan 1-7, 2026 as a line graph.",
+                files: SAMPLE_FILES
+            },
+            fundedRatio: {
+                prompt: "Plot the Funded Ratio for TestPlan from Jan 1 to Jan 7, 2026 as a line chart.",
+                files: SAMPLE_FILES
+            },
+            clarify: {
+                prompt: "Make me a chart.",
+                files: [SAMPLE_FILES[0]]
+            },
+            noDataRange: {
+                prompt: "Plot the daily Cash Return for TestPlan from Mar 1 to Mar 7, 2026 as a line chart.",
+                files: SAMPLE_FILES
+            }
+        };
+        const PIPELINE_STAGES = [
+            { id: 'orchestrator', label: 'Orchestrator' },
+            { id: 'data', label: 'Data' },
+            { id: 'transformer', label: 'Transformer' },
+            { id: 'executer', label: 'Executer' },
+            { id: 'response', label: 'Response' }
+        ];
+
+        let activeReader = null;
+        let startTime = null;
+        let eventCounter = 0;
+        let totalBytes = 0;
+        let elapsedInterval = null;
+        let finalOutputData = null;
+        let progressState = {};
+        let devBackendMode = false;
+
+        // --- File rows -------------------------------------------------------
+        function fileRowTemplate(blob, desc) {
+            const row = document.createElement('div');
+            row.className = 'file-row';
+            row.innerHTML =
+                '<input type="text" class="file-blob" placeholder="blob_name.json" value="' + escapeAttr(blob || '') + '" oninput="buildPayload()">' +
+                '<input type="text" class="file-desc" placeholder="description" value="' + escapeAttr(desc || '') + '" oninput="buildPayload()">' +
+                '<button class="btn-remove" onclick="this.parentElement.remove(); buildPayload();">&#10005;</button>';
+            return row;
+        }
+        function addFileRow(blob, desc) {
+            document.getElementById('filesList').appendChild(fileRowTemplate(blob, desc));
+            buildPayload();
+        }
+        function setFiles(files) {
+            const list = document.getElementById('filesList');
+            list.innerHTML = '';
+            (files || []).forEach(function (f) { list.appendChild(fileRowTemplate(f.blob_name, f.description)); });
+        }
+        function getFiles() {
+            return Array.prototype.slice.call(document.querySelectorAll('#filesList .file-row'))
+                .map(function (r) {
+                    return {
+                        blob_name: r.querySelector('.file-blob').value.trim(),
+                        description: r.querySelector('.file-desc').value.trim()
+                    };
+                })
+                .filter(function (f) { return f.blob_name; });
+        }
+
+        // --- Browser-to-blob upload ------------------------------------------
+        function updateStorageBaseUrl() {
+            const account = document.getElementById('storageAccountInput').value.trim();
+            document.getElementById('storageBaseUrl').value = account ? ('https://' + account + '.blob.core.windows.net') : '';
+        }
+
+        function uploadDescription(fileName) {
+            return 'Uploaded browser input file: ' + fileName;
+        }
+
+        function addOrUpdateUploadedFile(blobName) {
+            const rows = Array.prototype.slice.call(document.querySelectorAll('#filesList .file-row'));
+            const existing = rows.find(function (r) {
+                return r.querySelector('.file-blob').value.trim() === blobName;
+            });
+            if (existing) {
+                const desc = existing.querySelector('.file-desc');
+                if (!desc.value.trim()) desc.value = uploadDescription(blobName);
+            } else {
+                document.getElementById('filesList').appendChild(fileRowTemplate(blobName, uploadDescription(blobName)));
+            }
+            buildPayload();
+        }
+
+        function setUploadStatus(fileName, state, message) {
+            const list = document.getElementById('uploadStatusList');
+            let row = Array.prototype.slice.call(list.querySelectorAll('.upload-status')).find(function (item) {
+                return item.getAttribute('data-upload-name') === fileName;
+            });
+            if (!row) {
+                row = document.createElement('div');
+                row.className = 'upload-status';
+                row.setAttribute('data-upload-name', fileName);
+                list.appendChild(row);
+            }
+            row.className = 'upload-status ' + state;
+            const marker = state === 'uploaded' ? ' ✓' : (state === 'failed' ? ' ✗' : '');
+            row.textContent = fileName + marker + ' — ' + message;
+        }
+
+        function resetUploadStatusesForRun() {
+            Array.prototype.slice.call(document.querySelectorAll('#uploadStatusList .upload-status')).forEach(function (row) {
+                if (row.classList.contains('uploading') || row.classList.contains('failed')) row.remove();
+            });
+        }
+
+
+        async function uploadSelectedFiles(fileList) {
+            const files = Array.prototype.slice.call(fileList || []);
+            if (!files.length) return;
+            if (devBackendMode) {
+                files.forEach(function (file) { uploadOneFileViaBackend(file); });
+                return;
+            }
+            const account = document.getElementById('storageAccountInput').value.trim();
+            const container = document.getElementById('inputContainerInput').value.trim();
+            const token = document.getElementById('storageTokenInput').value.trim();
+            if (!account || !container) {
+                files.forEach(function (file) { setUploadStatus(file.name, 'failed', 'Storage account and input container are required.'); });
+                return;
+            }
+
+            if (!token) {
+                files.forEach(function (file) {
+                    setUploadStatus(file.name, 'failed', 'Paste a storage token first. Run: az account get-access-token --resource "https://storage.azure.com" --query accessToken -o tsv');
+                });
+                return;
+            }
+            files.forEach(function (file) { uploadOneFile(file, account, container, token); });
+        }
+
+        async function uploadOneFileViaBackend(file) {
+            if (!/\.json$/i.test(file.name)) {
+                setUploadStatus(file.name, 'failed', 'Only .json files are accepted.');
+                return;
+            }
+            const blobName = file.name;
+            setUploadStatus(blobName, 'uploading', 'Uploading through local dev backend...');
+            const form = new FormData();
+            form.append('file', file, file.name);
+            try {
+                const response = await fetch('/api/upload', { method: 'POST', body: form });
+                const data = await response.json().catch(function () { return {}; });
+                if (!response.ok) {
+                    setUploadStatus(blobName, 'failed', 'HTTP ' + response.status + (data.detail ? ' — ' + data.detail : ''));
+                    return;
+                }
+                setUploadStatus(blobName, 'uploaded', 'Uploaded to workflow-input as ' + data.blob_name + ' via az login identity');
+                addOrUpdateUploadedFile(data.blob_name || blobName);
+            } catch (err) {
+                setUploadStatus(blobName, 'failed', 'Local dev backend upload failed: ' + err.message);
+            }
+        }
+
+        async function uploadOneFile(file, account, container, token) {
+            if (!/\.json$/i.test(file.name)) {
+                setUploadStatus(file.name, 'failed', 'Only .json files are accepted.');
+                return;
+            }
+            const blobName = file.name;
+            const url = 'https://' + account + '.blob.core.windows.net/' + encodeURIComponent(container) + '/' + encodeURIComponent(blobName);
+            setUploadStatus(blobName, 'uploading', 'Uploading to ' + container + '...');
+            try {
+                const response = await fetch(url, {
+                    method: 'PUT',
+                    headers: {
+                        'Authorization': 'Bearer ' + token,
+                        'x-ms-blob-type': 'BlockBlob',
+                        'x-ms-version': '2021-08-06',
+                        'Content-Type': 'application/json'
+                    },
+                    body: file
+                });
+                if (!response.ok) {
+                    const errorCode = response.headers.get('x-ms-error-code');
+                    const body = await response.text();
+                    setUploadStatus(blobName, 'failed', 'HTTP ' + response.status + (errorCode ? ' / ' + errorCode : '') + (body ? ' — ' + body.slice(0, 300) : ''));
+                    return;
+                }
+                setUploadStatus(blobName, 'uploaded', 'Uploaded to ' + url);
+                addOrUpdateUploadedFile(blobName);
+            } catch (err) {
+                setUploadStatus(blobName, 'failed', 'CORS/network error. If blocked, the storage account needs CORS for this origin — see README. ' + err.message);
+            }
+        }
+
+        function initUploadControl() {
+            updateStorageBaseUrl();
+            const zone = document.getElementById('uploadZone');
+            const picker = document.getElementById('filePicker');
+            zone.addEventListener('click', function () { picker.click(); });
+            zone.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); picker.click(); } });
+            picker.addEventListener('change', function () { uploadSelectedFiles(picker.files); picker.value = ''; });
+            ['dragenter', 'dragover'].forEach(function (name) {
+                zone.addEventListener(name, function (e) { e.preventDefault(); e.stopPropagation(); zone.classList.add('dragover'); });
+            });
+            ['dragleave', 'drop'].forEach(function (name) {
+                zone.addEventListener(name, function (e) { e.preventDefault(); e.stopPropagation(); zone.classList.remove('dragover'); });
+            });
+            zone.addEventListener('drop', function (e) { uploadSelectedFiles(e.dataTransfer.files); });
+        }
+
+        // --- Payload ---------------------------------------------------------
+        function buildPayload() {
+            const payload = {
+                prompt: document.getElementById('promptInput').value.trim(),
+                available_files: getFiles()
+            };
+            const schemaRaw = document.getElementById('schemaEditor').value.trim();
+            if (schemaRaw) {
+                try { payload.output_schema = JSON.parse(schemaRaw); } catch (e) { /* flagged on invoke */ }
+            }
+            document.getElementById('payloadEditor').value = JSON.stringify(payload, null, 2);
+        }
+
+        function loadPreset(name, btn) {
+            document.querySelectorAll('.preset-btn').forEach(function (b) { b.classList.remove('active'); });
+            if (btn) btn.classList.add('active');
+            const p = PRESETS[name];
+            document.getElementById('promptInput').value = p.prompt;
+            setFiles(p.files);
+            buildPayload();
+        }
+
+        function toggleTokenVisibility(inputId) {
+            const input = document.getElementById(inputId || 'tokenInput');
+            input.type = input.type === 'password' ? 'text' : 'password';
+        }
+
+        // --- Output / events helpers ----------------------------------------
+        function clearOutput() {
+            document.getElementById('eventLog').innerHTML = '<div style="color: var(--text-muted); text-align: center; padding: 40px;">Send a request to see SSE events here</div>';
+            document.getElementById('resultCard').innerHTML = '<div style="color: var(--text-muted); padding: 20px 0;">Waiting for agent response...</div>';
+            document.getElementById('finalOutputJson').textContent = '\u2014';
+            document.getElementById('outputMeta').textContent = '';
+            document.getElementById('chartContainer').style.display = 'none';
+            finalOutputData = null;
+            eventCounter = 0;
+            totalBytes = 0;
+            document.getElementById('eventCount').textContent = '0';
+            document.getElementById('bytesReceived').textContent = '0';
+            document.getElementById('elapsed').textContent = '\u2014';
+            resetProgressTracker();
+        }
+
+        function resetProgressTracker() {
+            progressState = {};
+            PIPELINE_STAGES.forEach(function (stage) {
+                progressState[stage.id] = { state: 'pending', detail: 'Waiting for ' + stage.label + '...' };
+            });
+            renderProgressTracker();
+        }
+
+        function updateProgress(stage, status, detail) {
+            if (!progressState[stage]) return;
+            progressState[stage] = {
+                state: status === 'complete' ? 'done' : (status === 'start' ? 'running' : 'pending'),
+                detail: detail || (status === 'complete' ? 'Complete' : (status === 'start' ? 'Running...' : 'Waiting...'))
+            };
+            renderProgressTracker();
+        }
+
+        function renderProgressTracker() {
+            const tracker = document.getElementById('progressTracker');
+            if (!tracker) return;
+            tracker.innerHTML = PIPELINE_STAGES.map(function (stage) {
+                const state = (progressState[stage.id] && progressState[stage.id].state) || 'pending';
+                const detail = (progressState[stage.id] && progressState[stage.id].detail) || 'Waiting...';
+                const icon = state === 'done' ? '&#10003;' : (state === 'running' ? '' : '&#9679;');
+                return '<div class="progress-step ' + state + '">' +
+                    '<div class="progress-step-head"><span class="progress-icon">' + icon + '</span>' +
+                    '<div><div class="progress-label">' + escapeHtml(stage.label) + '</div>' +
+                    '<div class="progress-state">' + escapeHtml(state) + '</div></div></div>' +
+                    '<div class="progress-detail">' + escapeHtml(detail) + '</div>' +
+                    '</div>';
+            }).join('');
+        }
+
+        function setStatus(state, text) {
+            document.getElementById('statusDot').className = 'stat-dot ' + state;
+            document.getElementById('statusText').textContent = text;
+            document.getElementById('streamStatus').innerHTML = '<span class="stat-dot ' + state + '"></span> ' + text;
+        }
+
+        function addEvent(type, content) {
+            const log = document.getElementById('eventLog');
+            if (eventCounter === 0) log.innerHTML = '';
+            eventCounter++;
+            document.getElementById('eventCount').textContent = eventCounter;
+
+            if (type === 'done' && content) setFinalOutput(content);
+
+            const div = document.createElement('div');
+            div.className = 'event event-' + type;
+            let contentHtml;
+            if (type === 'done' && content && content.result) {
+                contentHtml = renderResultCard(content.result, false);
+            } else if (typeof content === 'object') {
+                contentHtml = '<pre>' + escapeHtml(JSON.stringify(content, null, 2)) + '</pre>';
+            } else {
+                contentHtml = '<pre>' + escapeHtml(String(content)) + '</pre>';
+            }
+            div.innerHTML = '<div class="event-type">' + type + '</div>' + contentHtml;
+            log.appendChild(div);
+            log.scrollTop = log.scrollHeight;
+        }
+
+        function renderResultCard(result, full) {
+            const ok = !!result.success;
+            const blob = result.output_file && result.output_file.blob_name;
+            const container = (result.output_file && result.output_file.container) || 'workflow-output';
+            let html = '<div class="result-card">';
+            html += '<div class="result-row"><span class="result-label">Status</span>' +
+                    '<span class="pill ' + (ok ? 'pill-success' : 'pill-fail') + '">' + (ok ? 'SUCCESS' : 'NO OUTPUT') + '</span>' +
+                    '<span style="color:var(--text-muted);font-size:12px;">workflow: ' + escapeHtml(result.workflow || 'data_transform') + '</span></div>';
+
+            if (blob) {
+                html += '<div class="result-row"><span class="result-label">Output file</span>' +
+                        '<span class="blob-chip">' + escapeHtml(blob) + '</span></div>';
+                if (full) {
+                    html += '<div class="result-row"><span class="result-label"></span>' +
+                        '<span class="hint" style="margin:0;">Download: <code>az storage blob download --account-name &lt;acct&gt; --auth-mode login -c ' +
+                        escapeHtml(container) + ' -n ' + escapeHtml(blob) + ' -f ' + escapeHtml(blob) + '</code></span></div>';
+                }
+            }
+            if (result.commentary) {
+                html += '<div class="result-row" style="display:block;"><span class="result-label">Commentary</span>' +
+                        '<div class="commentary">' + escapeHtml(result.commentary) + '</div></div>';
+            }
+            if (result.clarifying_questions && result.clarifying_questions.length) {
+                html += '<div class="result-row" style="display:block;"><span class="result-label">Clarifying questions</span>' +
+                        '<ul class="clarify-list">' +
+                        result.clarifying_questions.map(function (q) { return '<li>' + escapeHtml(q) + '</li>'; }).join('') +
+                        '</ul></div>';
+            }
+            if (result.error) {
+                html += '<div class="result-row" style="display:block;"><span class="result-label">Error</span>' +
+                        '<div class="commentary" style="color:var(--error);">' + escapeHtml(String(result.error)) + '</div></div>';
+            }
+            html += '</div>';
+            return html;
+        }
+
+        function setFinalOutput(data) {
+            finalOutputData = data;
+            document.getElementById('finalOutputJson').textContent = JSON.stringify(data, null, 2);
+            const result = data.result || data;
+            document.getElementById('resultCard').innerHTML = renderResultCard(result, true);
+            const blob = result.output_file && result.output_file.blob_name;
+            document.getElementById('outputMeta').textContent = blob ? ('output: ' + blob) : (JSON.stringify(data).length + ' bytes');
+            renderChartPreview(result.output_preview);
+            switchTab('output');
+        }
+
+        function renderChartPreview(preview) {
+            const box = document.getElementById('chartContainer');
+            const target = document.getElementById('chartTarget');
+            const isChart = preview && typeof preview === 'object' && preview.series && preview.chart;
+            if (!isChart) { box.style.display = 'none'; return; }
+            box.style.display = '';
+            const ready = window.highchartsReady || Promise.resolve(typeof Highcharts !== 'undefined');
+            ready.then(function (ok) {
+                if (!ok || typeof Highcharts === 'undefined') {
+                    target.innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:18px;">Highcharts could not be loaded (CDN blocked). The chart configuration is valid — see <b>Raw JSON</b> below, or open it in any Highcharts viewer.</div>';
+                    return;
+                }
+                try {
+                    Highcharts.chart('chartTarget', JSON.parse(JSON.stringify(preview)));
+                } catch (e) {
+                    target.innerHTML = '<div style="color:var(--error);font-size:12px;padding:18px;">Could not render chart: ' + escapeHtml(e.message) + '</div>';
+                }
+            });
+        }
+
+        function copyFinalOutput() {
+            if (!finalOutputData) { alert('No output yet'); return; }
+            navigator.clipboard.writeText(JSON.stringify(finalOutputData, null, 2));
+            alert('Copied to clipboard!');
+        }
+        function downloadFinalOutput() {
+            if (!finalOutputData) { alert('No output yet'); return; }
+            const blob = new Blob([JSON.stringify(finalOutputData, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'workflow-output-' + new Date().toISOString().slice(0, 19).replace(/:/g, '-') + '.json';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function switchTab(tab) {
+            document.getElementById('tabEvents').classList.toggle('active', tab === 'events');
+            document.getElementById('tabOutput').classList.toggle('active', tab === 'output');
+            document.getElementById('panelEvents').style.display = tab === 'events' ? '' : 'none';
+            document.getElementById('panelOutput').style.display = tab === 'output' ? '' : 'none';
+        }
+
+        function escapeHtml(str) {
+            return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+        function escapeAttr(str) {
+            return String(str).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+        }
+
+        function parseSseFrame(frame) {
+            const event = { name: 'message', dataLines: [] };
+            frame.split(/\r?\n/).forEach(function (rawLine) {
+                if (!rawLine || rawLine.startsWith(':')) return;
+                const separator = rawLine.indexOf(':');
+                const field = separator === -1 ? rawLine : rawLine.slice(0, separator);
+                let value = separator === -1 ? '' : rawLine.slice(separator + 1);
+                if (value.startsWith(' ')) value = value.slice(1);
+                if (field === 'event') event.name = value || 'message';
+                if (field === 'data') event.dataLines.push(value);
+            });
+            return {
+                name: event.name,
+                data: event.dataLines.join('\n')
+            };
+        }
+
+        function handleSseFrame(frame) {
+            const parsed = parseSseFrame(frame);
+            if (!parsed.data && parsed.name === 'message') return;
+
+            let content = parsed.data;
+            try { content = parsed.data ? JSON.parse(parsed.data) : {}; }
+            catch (e) { /* keep raw data */ }
+
+            const namedType = parsed.name !== 'message' ? parsed.name : null;
+            const type = namedType || (content && content.type) || 'unknown';
+            if (type === 'progress' && content && typeof content === 'object') {
+                updateProgress(content.stage, content.status, content.detail);
+            }
+            addEvent(type, content);
+        }
+
+        // --- Invoke ----------------------------------------------------------
+        async function invokeAgent() {
+            const token = document.getElementById('tokenInput').value.trim();
+            if (!devBackendMode && !token) {
+                alert('Please paste your Bearer token first.\n\nRun: az account get-access-token --resource "https://ai.azure.com" --query accessToken -o tsv');
+                return;
+            }
+            const endpoint = devBackendMode ? '/api/invoke' : document.getElementById('endpointInput').value.trim();
+
+            if (!document.getElementById('payloadEditor').value.trim()) buildPayload();
+            const payload = document.getElementById('payloadEditor').value.trim();
+
+            let parsed;
+            try { parsed = JSON.parse(payload); }
+            catch (e) { alert('Invalid JSON payload: ' + e.message); return; }
+            if (!parsed.prompt) { alert('"prompt" is required.'); return; }
+
+            clearOutput();
+            resetUploadStatusesForRun();
+            startTime = Date.now();
+            elapsedInterval = setInterval(function () {
+                document.getElementById('elapsed').textContent = ((Date.now() - startTime) / 1000).toFixed(1) + 's';
+            }, 100);
+
+            setStatus('connected', 'Streaming...');
+            document.getElementById('btnInvoke').disabled = true;
+            document.getElementById('btnStop').style.display = '';
+
+            try {
+                const response = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: devBackendMode ? {
+                        'Content-Type': 'application/json'
+                    } : {
+                        'Authorization': 'Bearer ' + token,
+                        'Content-Type': 'application/json',
+                        'Foundry-Features': 'HostedAgents=V1Preview'
+                    },
+                    body: payload
+                });
+
+                if (!response.ok) {
+                    addEvent('error', { status: response.status, statusText: response.statusText, body: await response.text() });
+                    setStatus('disconnected', 'HTTP ' + response.status);
+                    cleanup();
+                    return;
+                }
+
+                const reader = response.body.getReader();
+                activeReader = reader;
+                const decoder = new TextDecoder();
+                let buffer = '';
+
+                while (true) {
+                    const res = await reader.read();
+                    if (res.done) break;
+                    const chunk = decoder.decode(res.value, { stream: true });
+                    totalBytes += res.value.length;
+                    document.getElementById('bytesReceived').textContent = totalBytes.toLocaleString();
+                    buffer += chunk;
+
+                    const frames = buffer.split(/\r?\n\r?\n/);
+                    buffer = frames.pop();
+                    frames.forEach(function (frame) {
+                        if (frame.trim()) handleSseFrame(frame);
+                    });
+                }
+                if (buffer.trim()) {
+                    handleSseFrame(buffer);
+                }
+                setStatus('idle', 'Complete');
+            } catch (err) {
+                if (err.name === 'AbortError') {
+                    setStatus('disconnected', 'Aborted');
+                } else if (err.message === 'Failed to fetch' || err.name === 'TypeError') {
+                    addEvent('error', {
+                        message: 'Network/CORS error - the browser blocked the request.',
+                        hint: 'Usually CORS. Open DevTools -> Console, ensure the token is fresh, and confirm the endpoint URL. If the platform does not send CORS headers, use curl/test_local.py instead.',
+                        name: err.name, original: err.message
+                    });
+                    setStatus('disconnected', 'CORS/Network Error');
+                } else {
+                    addEvent('error', { message: err.message, name: err.name });
+                    setStatus('disconnected', 'Error');
+                }
+            } finally {
+                cleanup();
+            }
+        }
+
+        function stopStream() {
+            if (activeReader) { activeReader.cancel(); activeReader = null; }
+            setStatus('disconnected', 'Stopped');
+            cleanup();
+        }
+        function cleanup() {
+            activeReader = null;
+            document.getElementById('btnInvoke').disabled = false;
+            document.getElementById('btnStop').style.display = 'none';
+            if (elapsedInterval) { clearInterval(elapsedInterval); elapsedInterval = null; }
+        }
+
+        async function detectDevBackend() {
+            if (!/^https?:$/.test(window.location.protocol)) return;
+            try {
+                const response = await fetch('/api/health', { cache: 'no-store' });
+                if (!response.ok) return;
+                devBackendMode = true;
+                document.body.classList.add('backend-mode');
+                const health = await response.json().catch(function () { return {}; });
+                if (health && health.storage_account) {
+                    document.getElementById('storageAccountInput').value = health.storage_account;
+                    document.getElementById('inputContainerInput').value = health.input_container || 'workflow-input';
+                    updateStorageBaseUrl();
+                }
+            } catch (e) {
+                devBackendMode = false;
+            }
+        }
+
+        // --- Init ------------------------------------------------------------
+        (async function init() {
+            await detectDevBackend();
+            initUploadControl();
+            loadPreset('cashReturn', document.querySelector('.preset-btn.active'));
+            resetProgressTracker();
+        })();
+    </script>
+</body>
+</html>

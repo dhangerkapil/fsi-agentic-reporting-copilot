@@ -1,0 +1,7 @@
+{
+  "prompt": "Plot the daily Cash Return for TestPlan from Jan 1 to Jan 7, 2026 as a line chart for the executive report.",
+  "available_files": [
+    { "blob_name": "plan_timeseries_week1.json", "description": "Plans (TestPlan, GrowthPlan) with daily cash_return and funded_ratio time-series, week 1 (Jan 1-7)" },
+    { "blob_name": "plan_timeseries_week2.json", "description": "TestPlan cash_return time-series, week 2 (Jan 8-14)" }
+  ]
+}

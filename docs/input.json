@@ -1,0 +1,42 @@
+[
+  {
+    "planName": "TestPlan",
+    "vars": [
+      {
+        "display_name": "Cash Return",
+        "variable_name": "cash_return",
+        "metric_id": "1",
+        "values": [
+          {
+            "index": "2026-01-01",
+            "value": "10000"
+          },
+          {
+            "index": "2026-01-02",
+            "value": "20000"
+          },
+ 	  {
+            "index": "2026-01-03",
+            "value": "30000"
+          },
+ 	  {
+            "index": "2026-01-04",
+            "value": "40000"
+          },
+	  {
+            "index": "2026-01-05",
+            "value": "50000"
+          },
+ 	  {
+            "index": "2026-01-06",
+            "value": "60000"
+          },
+          {
+            "index": "2026-01-07",
+            "value": "70000"
+          }
+        ]
+      }
+    ]
+  }
+]

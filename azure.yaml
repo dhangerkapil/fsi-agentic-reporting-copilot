@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Azure/azure-dev/main/schemas/v1.0/azure.yaml.json
+
+requiredVersions:
+    extensions:
+        azure.ai.agents: '>=0.1.0-preview'
+name: data-workflow-agents
+services:
+    data-workflow-agents:
+        project: .
+        host: azure.ai.agent
+        language: python
+        docker:
+            path: ./Dockerfile
+            context: .
+        config:
+            container:
+                resources:
+                    cpu: "1"
+                    memory: 2Gi
