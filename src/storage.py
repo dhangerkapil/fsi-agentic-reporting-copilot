@@ -10,7 +10,7 @@ Why this is the right boundary:
   * Security  — credentials/SAS never appear in model-generated code or logs.
   * Stability — the generated script depends only on a fixed local I/O contract
                 (read ./input/*.json, write ./output/result.json), so it works
-                identically in dev, test, and prod regardless of storage config.
+                identically across dev, test, and deployment regardless of storage config.
   * Testability — scripts can be executed against local folders with no Azure.
   * Least privilege — only the Executer's Managed Identity touches storage.
 """

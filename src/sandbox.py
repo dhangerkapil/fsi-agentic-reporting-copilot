@@ -16,7 +16,7 @@ the supplied reference script uses (argparse-based). Generated scripts are stati
 that contract before execution.
 
 This keeps generated code isolated from the host process, credentials, and the
-network. For stronger isolation in production, swap this subprocess runner for a
+network. For stronger isolation beyond this PoC, swap this subprocess runner for a
 container/ACI/Foundry code-interpreter execution with the same interface.
 """
 

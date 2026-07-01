@@ -117,7 +117,7 @@ supplied reference `docs/generated_chart_script.py`).
 | Concern | Storage in the generated script (rejected) | Storage in the Executer (chosen) |
 |---|---|---|
 | **Security** | Credentials/SAS/container names leak into model-generated code & logs | Credentials never appear in generated code |
-| **Stability** | Script breaks if storage config changes; LLM may hallucinate SDK calls | Script depends only on local files — identical in dev/test/prod |
+| **Stability** | Script breaks if storage config changes; LLM may hallucinate SDK calls | Script depends only on local files — identical across dev, test, and deployment |
 | **Least privilege** | Every script needs storage rights | Only the Executer's identity touches storage |
 | **Testability** | Can't run without Azure | Scripts run against local folders offline |
 | **Reliability** | LLM-written network/auth code is a failure source | Deterministic, hand-written, retryable I/O |
@@ -277,7 +277,7 @@ The design answer is enforced in code by a **fixed local I/O contract** plus a
   `--input-data` (default `./input`) and write the file passed as `--output`
   (default `./output/result.json`), and **never** to reference storage,
   containers, SAS, or credentials. So the generated script is storage-agnostic and
-  identical in dev, test, and prod. (This `--input-data` / `--output` argparse
+  identical across dev, test, and deployment. (This `--input-data` / `--output` argparse
   convention matches the supplied reference `docs/generated_chart_script.py`.)
 - `src/storage.py` is the **only** module that imports the Azure Storage SDK. It
   is owned exclusively by the ExecuterAgent. `download_inputs()` pulls the chosen
@@ -681,7 +681,7 @@ az storage blob list --account-name <STORAGE_ACCOUNT> --auth-mode login -c workf
 ```
 
 This validates the **storage-injection design, sandbox hardening, and the
-business rules in production**: the agent's Managed Identity performed all blob
+business rules end to end**: the agent's Managed Identity performed all blob
 I/O, while the generated script only ever touched `./input` and
 `./output/result.json` and produced a correct Highcharts configuration.
 
